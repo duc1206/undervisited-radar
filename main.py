@@ -71,9 +71,19 @@ def week_drift(games):
             allg[i] += d[i]
             if g["visits"] >= 25000:
                 inel[i] += d[i]
+    drift_all = sum(allg[-3:]) / max(1, sum(allg[:3]))
+    if sum(inel) == 0:
+        # No established games: drift of the empty set is undefined, so
+        # fall back to the all-games drift instead of reporting 0 and
+        # abstaining on a snapshot that may still hold breakouts.
+        return {
+            "drift": drift_all,
+            "drift_all": drift_all,
+            "drift7": sum(allg[-7:]) / max(1, sum(allg[:7])),
+        }
     return {
         "drift": sum(inel[-3:]) / max(1, sum(inel[:3])),
-        "drift_all": sum(allg[-3:]) / max(1, sum(allg[:3])),
+        "drift_all": drift_all,
         "drift7": sum(inel[-7:]) / max(1, sum(inel[:7])),
     }
 
@@ -179,6 +189,12 @@ def rank_snapshot(snap):
             daily = g.get("daily_visits") or []
             if not daily:
                 continue
+            # A single non-numeric / negative / NaN daily value must not
+            # sink the whole snapshot: coerce it to 0 (no visits that day).
+            daily = [x if isinstance(x, (int, float))
+                     and not isinstance(x, bool)
+                     and math.isfinite(x) and x > 0 else 0
+                     for x in daily]
             games.append({
                 "id": str(g["id"]),
                 "visits": int(g.get("visits", 0)),
